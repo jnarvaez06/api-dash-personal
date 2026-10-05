@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\MovementController;
 use App\Http\Controllers\Api\TransferController;
+use App\Http\Controllers\Api\ReportController;
 
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/register', [AuthController::class, 'register']);
@@ -24,5 +25,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('transfers', [TransferController::class, 'store']);
     Route::match(['put', 'patch'], 'transfers/{transfer}', [TransferController::class, 'update']);
     Route::delete('transfers/{transfer}', [TransferController::class, 'destroy']);
+
+    Route::get('reports/balance', [ReportController::class, 'balance']);
 
 });
