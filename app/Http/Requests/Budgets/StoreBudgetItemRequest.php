@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Http\Requests\Budgets;
+
+use App\Enums\BudgetNature;
+use App\Enums\MovementType;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreBudgetItemRequest extends FormRequest
+{
+    /**
+     * Determine if the user is authorized to make this request.
+     */
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        return [
+            'category_id' => [
+                'nullable',
+                Rule::exists('categories', 'id')->where('user_id', $this->user()?->id),
+            ],
+            'account_id' => [
+                'nullable',
+                Rule::exists('accounts', 'id')
+                    ->where('user_id', $this->user()?->id)
+                    ->where('is_active', true),
+            ],
+            'description' => ['required', 'string', 'max:255'],
+            'type' => ['required', Rule::enum(MovementType::class)->only([MovementType::INCOME, MovementType::EXPENSE])],
+            'nature' => ['required', Rule::enum(BudgetNature::class)],
+            'planned_amount' => ['required', 'numeric', 'min:0.01'],
+            'due_date' => ['required', 'date'],
+        ];
+    }
+
+    /**
+     * Get the descriptions/examples of the request's body parameters for API docs.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function bodyParameters(): array
+    {
+        return [
+            'category_id' => ['description' => 'Id de una categoría propia del usuario autenticado.', 'example' => 1],
+            'account_id' => ['description' => 'Id de una cuenta activa propia, usada por defecto al registrar el valor real.', 'example' => 1],
+            'description' => ['description' => 'Descripción del item.', 'example' => 'Arriendo'],
+            'type' => ['description' => 'Tipo del item. Valores válidos: income, expense.', 'example' => 'expense'],
+            'nature' => [
+                'description' => 'Naturaleza del item. Valores válidos: '.implode(', ', array_column(BudgetNature::cases(), 'value')).'.',
+                'example' => 'fixed',
+            ],
+            'planned_amount' => ['description' => 'Valor presupuestado.', 'example' => 1200000],
+            'due_date' => ['description' => 'Fecha de pago (YYYY-MM-DD). Debe estar dentro del periodo.', 'example' => '2026-10-05'],
+        ];
+    }
+}

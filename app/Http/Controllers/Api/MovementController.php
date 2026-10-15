@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Http\Resources\MovementResource;
 use App\Http\Requests\Movements\StoreMovementRequest;
 use App\Http\Requests\Movements\UpdateMovementRequest;
+use App\Http\Resources\MovementResource;
+use Illuminate\Http\Request;
 use Knuckles\Scribe\Attributes\Endpoint;
 use Knuckles\Scribe\Attributes\Group;
 use Knuckles\Scribe\Attributes\Response;
@@ -24,6 +24,7 @@ class MovementController extends Controller
                 'account_id' => 1,
                 'category_id' => 1,
                 'transfer_id' => null,
+                'budget_item_id' => null,
                 'description' => 'Compra en el supermercado',
                 'amount' => '150000.00',
                 'date' => '2026-08-20',
@@ -77,6 +78,7 @@ class MovementController extends Controller
             'account_id' => 1,
             'category_id' => 1,
             'transfer_id' => null,
+            'budget_item_id' => null,
             'description' => 'Compra en el supermercado',
             'amount' => '150000.00',
             'date' => '2026-08-20',
@@ -112,6 +114,7 @@ class MovementController extends Controller
             'account_id' => 1,
             'category_id' => 1,
             'transfer_id' => null,
+            'budget_item_id' => null,
             'description' => 'Compra en el supermercado',
             'amount' => '150000.00',
             'date' => '2026-08-20',
@@ -146,6 +149,7 @@ class MovementController extends Controller
             'account_id' => 1,
             'category_id' => 1,
             'transfer_id' => null,
+            'budget_item_id' => null,
             'description' => 'Compra en el supermercado (actualizada)',
             'amount' => '160000.00',
             'date' => '2026-08-20',
@@ -164,7 +168,7 @@ class MovementController extends Controller
         'success' => false,
         'message' => 'Transfer movements cannot be modified directly.',
         'data' => null,
-    ], description: 'El movimiento fue creado por una transferencia (is_transfer=true) y no puede editarse por este endpoint.')]
+    ], description: 'El movimiento fue creado por una transferencia (is_transfer=true) o por un item de presupuesto (budget_item_id) y no puede editarse por este endpoint.')]
     #[Response(status: 422, content: [
         'success' => false,
         'message' => 'The given data was invalid.',
@@ -179,6 +183,14 @@ class MovementController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Transfer movements cannot be modified directly.',
+                'data' => null,
+            ], 409);
+        }
+
+        if ($movement->budget_item_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Budget movements must be managed from their budget item.',
                 'data' => null,
             ], 409);
         }
@@ -207,7 +219,7 @@ class MovementController extends Controller
         'success' => false,
         'message' => 'Transfer movements cannot be deleted directly.',
         'data' => null,
-    ], description: 'El movimiento fue creado por una transferencia (is_transfer=true) y no puede borrarse por este endpoint.')]
+    ], description: 'El movimiento fue creado por una transferencia (is_transfer=true) o por un item de presupuesto (budget_item_id) y no puede borrarse por este endpoint.')]
     public function destroy(Request $request, int $movement)
     {
         $movement = $request->user()->movements()->findOrFail($movement);
@@ -216,6 +228,14 @@ class MovementController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Transfer movements cannot be deleted directly.',
+                'data' => null,
+            ], 409);
+        }
+
+        if ($movement->budget_item_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Budget movements must be managed from their budget item.',
                 'data' => null,
             ], 409);
         }
