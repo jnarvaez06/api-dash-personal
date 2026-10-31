@@ -28,8 +28,9 @@ class Category extends Model
     ];
 
     public const COLORS = [
-        'pink', 'peach', 'amber', 'lime', 'mint',
-        'teal', 'sky', 'lavender', 'lilac', 'gray',
+        'pink', 'red', 'coral', 'peach', 'orange',
+        'amber', 'ochre', 'lime', 'mint', 'teal',
+        'sky', 'blue', 'lavender', 'lilac', 'gray',
     ];
 
     public const DEFAULTS = [
