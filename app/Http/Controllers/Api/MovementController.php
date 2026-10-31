@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Movements\IndexMovementRequest;
 use App\Http\Requests\Movements\StoreMovementRequest;
+use App\Http\Requests\Movements\SuggestMovementCategoryRequest;
 use App\Http\Requests\Movements\UpdateMovementRequest;
 use App\Http\Resources\MovementResource;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Knuckles\Scribe\Attributes\Endpoint;
 use Knuckles\Scribe\Attributes\Group;
 use Knuckles\Scribe\Attributes\Response;
@@ -75,6 +78,88 @@ class MovementController extends Controller
             'message' => 'Movements retrieved successfully.',
             'data' => MovementResource::collection($movements)->response()->getData(true),
         ]);
+    }
+
+    #[Endpoint('Suggest category', 'Sugiere la categoría para un movimiento nuevo según los movimientos anteriores del mismo tipo con descripción parecida (sin distinguir mayúsculas ni tildes). Devuelve `data: null` si no hay sugerencia.')]
+    #[Response(status: 200, content: [
+        'success' => true,
+        'message' => 'Category suggestion retrieved successfully.',
+        'data' => ['category_id' => 4],
+    ])]
+    #[Response(status: 422, content: [
+        'success' => false,
+        'message' => 'The given data was invalid.',
+        'data' => null,
+        'errors' => ['description' => ['The description field must be at least 3 characters.']],
+    ])]
+    public function suggestCategory(SuggestMovementCategoryRequest $request)
+    {
+        $recent = $request->user()
+            ->movements()
+            ->where('type', $request->type)
+            ->where('is_transfer', false)
+            ->whereHas('category', fn ($query) => $query->where('is_active', true))
+            ->orderByDesc('date')
+            ->orderByDesc('id')
+            ->limit(500)
+            ->get(['category_id', 'description']);
+
+        $categoryId = $this->suggestCategoryId($recent, $request->description);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Category suggestion retrieved successfully.',
+            'data' => $categoryId ? ['category_id' => $categoryId] : null,
+        ]);
+    }
+
+    /**
+     * Movimientos ordenados del más reciente al más antiguo: gana la coincidencia exacta
+     * más reciente; si no hay, la categoría que más se repite entre los que comparten
+     * alguna palabra (empate: la más reciente).
+     */
+    private function suggestCategoryId(Collection $movements, string $description): ?int
+    {
+        $normalized = $this->normalizeDescription($description);
+        $words = $this->descriptionWords($normalized);
+
+        $exact = $movements->first(fn ($movement) => $this->normalizeDescription($movement->description) === $normalized);
+        if ($exact) {
+            return $exact->category_id;
+        }
+
+        $counts = [];
+        foreach ($movements as $movement) {
+            $shared = array_intersect($words, $this->descriptionWords($this->normalizeDescription($movement->description)));
+            if ($shared) {
+                // El primer registro de cada categoría es el más reciente, así arsort conserva ese orden en empates.
+                $counts[$movement->category_id] = ($counts[$movement->category_id] ?? 0) + 1;
+            }
+        }
+
+        if (! $counts) {
+            return null;
+        }
+
+        arsort($counts);
+
+        return array_key_first($counts);
+    }
+
+    private function normalizeDescription(?string $description): string
+    {
+        return trim(preg_replace('/\s+/', ' ', Str::lower(Str::ascii($description ?? ''))));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function descriptionWords(string $normalized): array
+    {
+        return array_values(array_filter(
+            preg_split('/[^a-z0-9]+/', $normalized),
+            fn (string $word) => strlen($word) >= 3,
+        ));
     }
 
     #[Endpoint('Create movement', 'Crea un nuevo movimiento para el usuario autenticado, asociado a una categoría propia.')]

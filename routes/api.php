@@ -22,6 +22,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('accounts', AccountController::class);
     Route::apiResource('categories', CategoryController::class);
+    Route::get('movements/category-suggestion', [MovementController::class, 'suggestCategory']);
     Route::apiResource('movements', MovementController::class);
     Route::post('transfers', [TransferController::class, 'store']);
     Route::match(['put', 'patch'], 'transfers/{transfer}', [TransferController::class, 'update']);
