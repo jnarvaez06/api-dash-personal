@@ -105,9 +105,7 @@ class AuthController extends Controller
             'currency' => $request->currency ?? 'COP',
         ]);
 
-        $user->categories()->createMany(
-            array_map(fn (string $name) => ['name' => $name], Category::DEFAULT_NAMES)
-        );
+        $user->categories()->createMany(Category::DEFAULTS);
 
         $token = $user->createToken('auth-token')->plainTextToken;
         

@@ -135,3 +135,61 @@ test('destroy returns 404 for a category belonging to another user', function ()
 
     $response->assertStatus(404);
 });
+
+test('store saves the icon and color of the category', function () {
+    $user = User::factory()->create();
+
+    $response = $this->actingAs($user)->postJson('/api/categories', [
+        'name' => 'Moto',
+        'icon' => 'motorcycle',
+        'color' => 'sky',
+    ]);
+
+    $response->assertStatus(200)
+        ->assertJson(['data' => ['name' => 'Moto', 'icon' => 'motorcycle', 'color' => 'sky']]);
+
+    $this->assertDatabaseHas('categories', [
+        'user_id' => $user->id,
+        'icon' => 'motorcycle',
+        'color' => 'sky',
+    ]);
+});
+
+test('store allows a category without icon and color', function () {
+    $user = User::factory()->create();
+
+    $response = $this->actingAs($user)->postJson('/api/categories', ['name' => 'Otros']);
+
+    $response->assertStatus(200)
+        ->assertJson(['data' => ['icon' => null, 'color' => null]]);
+});
+
+test('store rejects an icon or color outside the catalog', function () {
+    $user = User::factory()->create();
+
+    $response = $this->actingAs($user)->postJson('/api/categories', [
+        'name' => 'Rara',
+        'icon' => 'rocket-ship',
+        'color' => '#ff0000',
+    ]);
+
+    $response->assertStatus(422)
+        ->assertJsonValidationErrors(['icon', 'color']);
+});
+
+test('update changes and clears the icon and color', function () {
+    $user = User::factory()->create();
+    $category = Category::factory()->for($user)->create(['icon' => 'cart', 'color' => 'mint']);
+
+    $this->actingAs($user)->patchJson("/api/categories/{$category->id}", [
+        'icon' => 'home',
+        'color' => 'lavender',
+    ])->assertStatus(200)
+        ->assertJson(['data' => ['icon' => 'home', 'color' => 'lavender']]);
+
+    $this->actingAs($user)->patchJson("/api/categories/{$category->id}", [
+        'icon' => null,
+        'color' => null,
+    ])->assertStatus(200)
+        ->assertJson(['data' => ['icon' => null, 'color' => null]]);
+});

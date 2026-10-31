@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Categories;
 
+use App\Models\Category;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreCategoryRequest extends FormRequest
 {
@@ -25,6 +27,8 @@ class StoreCategoryRequest extends FormRequest
         return [
             'name' => 'required|string|max:100',
             'is_active' => 'boolean',
+            'icon' => ['nullable', Rule::in(Category::ICONS)],
+            'color' => ['nullable', Rule::in(Category::COLORS)],
         ];
     }
 
@@ -38,6 +42,8 @@ class StoreCategoryRequest extends FormRequest
         return [
             'name' => ['description' => 'Nombre de la categoría.', 'example' => 'Alimentación'],
             'is_active' => ['description' => 'Si la categoría está activa. Opcional, default `true`.', 'example' => true],
+            'icon' => ['description' => 'Clave del icono. Opcional. Uno de: '.implode(', ', Category::ICONS).'.', 'example' => 'cart'],
+            'color' => ['description' => 'Clave del color pastel. Opcional. Uno de: '.implode(', ', Category::COLORS).'.', 'example' => 'mint'],
         ];
     }
 }

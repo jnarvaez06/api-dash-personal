@@ -20,8 +20,12 @@ test('register creates the default categories for the new user', function () {
     $user = User::where('email', 'juan@example.com')->first();
 
     expect($user->categories()->pluck('name')->sort()->values()->all())
-        ->toEqual(collect(Category::DEFAULT_NAMES)->sort()->values()->all());
+        ->toEqual(collect(Category::DEFAULTS)->pluck('name')->sort()->values()->all());
 
     expect($user->categories()->where('is_active', true)->count())
-        ->toBe(count(Category::DEFAULT_NAMES));
+        ->toBe(count(Category::DEFAULTS));
+
+    foreach (Category::DEFAULTS as $default) {
+        $this->assertDatabaseHas('categories', ['user_id' => $user->id, ...$default]);
+    }
 });

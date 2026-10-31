@@ -11,19 +11,34 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 #[Fillable([
     'name',
     'is_active',
+    'icon',
+    'color',
 ])]
 
 class Category extends Model
 {
     use HasFactory;
 
-    public const DEFAULT_NAMES = [
-        'Comida',
-        'Servicios',
-        'Transporte',
-        'Mercado',
-        'Salud',
-        'Salario',
+    // Claves de iconos y colores; el frontend define el SVG y los tonos de cada una.
+    public const ICONS = [
+        'utensils', 'lightbulb', 'car', 'motorcycle', 'cart', 'heart',
+        'briefcase', 'home', 'graduation', 'paw', 'gamepad', 'shirt',
+        'plane', 'gift', 'repeat', 'piggy-bank', 'trending-up', 'credit-card',
+        'phone', 'wifi', 'fuel', 'dumbbell', 'baby', 'coffee', 'wrench', 'tag',
+    ];
+
+    public const COLORS = [
+        'pink', 'peach', 'amber', 'lime', 'mint',
+        'teal', 'sky', 'lavender', 'lilac', 'gray',
+    ];
+
+    public const DEFAULTS = [
+        ['name' => 'Comida', 'icon' => 'utensils', 'color' => 'peach'],
+        ['name' => 'Servicios', 'icon' => 'lightbulb', 'color' => 'amber'],
+        ['name' => 'Transporte', 'icon' => 'car', 'color' => 'sky'],
+        ['name' => 'Mercado', 'icon' => 'cart', 'color' => 'mint'],
+        ['name' => 'Salud', 'icon' => 'heart', 'color' => 'pink'],
+        ['name' => 'Salario', 'icon' => 'briefcase', 'color' => 'lime'],
     ];
 
     public function user(): BelongsTo
