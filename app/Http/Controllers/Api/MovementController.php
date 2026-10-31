@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Movements\IndexMovementRequest;
 use App\Http\Requests\Movements\StoreMovementRequest;
 use App\Http\Requests\Movements\UpdateMovementRequest;
 use App\Http\Resources\MovementResource;
@@ -14,7 +15,7 @@ use Knuckles\Scribe\Attributes\Response;
 #[Group('Movements', 'CRUD de movimientos (ingresos, gastos e inversiones) del usuario autenticado.')]
 class MovementController extends Controller
 {
-    #[Endpoint('List movements', 'Movimientos del usuario autenticado, paginados de a 15, más recientes primero por fecha.')]
+    #[Endpoint('List movements', 'Movimientos del usuario autenticado, paginados de a 15, más recientes primero por fecha. Se pueden filtrar por rango de fechas, cuenta y categoría.')]
     #[Response(status: 200, content: [
         'success' => true,
         'message' => 'Movements retrieved successfully.',
@@ -55,12 +56,19 @@ class MovementController extends Controller
             ],
         ],
     ])]
-    public function index(Request $request)
+    public function index(IndexMovementRequest $request)
     {
+        $filters = $request->validated();
+
         $movements = $request->user()
             ->movements()
+            ->when($filters['date_from'] ?? null, fn ($query, $date) => $query->whereDate('date', '>=', $date))
+            ->when($filters['date_to'] ?? null, fn ($query, $date) => $query->whereDate('date', '<=', $date))
+            ->when($filters['account_id'] ?? null, fn ($query, $id) => $query->where('account_id', $id))
+            ->when($filters['category_id'] ?? null, fn ($query, $id) => $query->where('category_id', $id))
             ->latest('date')
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         return response()->json([
             'success' => true,
