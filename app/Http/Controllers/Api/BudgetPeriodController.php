@@ -202,7 +202,7 @@ class BudgetPeriodController extends Controller
         ]);
     }
 
-    #[Endpoint('Duplicate budget period', 'Crea el periodo siguiente (inicia el día después de que termina el actual, con la misma frecuencia) copiando los items con su valor presupuestado y sin valor real. Las fechas de pago se desplazan un mes (mensual) o los días del periodo (quincenal).')]
+    #[Endpoint('Duplicate budget period', 'Crea un nuevo periodo con la misma frecuencia copiando los items con su valor presupuestado y sin valor real. Si se envía start_date, el periodo usa ese rango (end_date opcional, si no se calcula según la frecuencia) y todos los items quedan con start_date como fecha de pago. Si se omite, inicia el día después de que termina el actual y las fechas de pago se desplazan un mes (mensual) o los días del periodo (quincenal).')]
     #[Response(status: 201, content: [
         'success' => true,
         'message' => 'Budget period duplicated successfully.',
@@ -229,8 +229,13 @@ class BudgetPeriodController extends Controller
         $period = $user->budgetPeriods()->with('items')->findOrFail($budgetPeriod);
         $data = $request->validated();
 
-        $startDate = $period->end_date->copy()->addDay();
-        $endDate = $period->frequency->endDateFrom($startDate);
+        $customRange = isset($data['start_date']);
+        $startDate = $customRange
+            ? Carbon::parse($data['start_date'])->startOfDay()
+            : $period->end_date->copy()->addDay();
+        $endDate = isset($data['end_date'])
+            ? Carbon::parse($data['end_date'])->startOfDay()
+            : $period->frequency->endDateFrom($startDate);
         $offsetDays = (int) $period->start_date->diffInDays($startDate);
 
         $items = $period->items;
@@ -238,7 +243,7 @@ class BudgetPeriodController extends Controller
             $items = $items->where('nature', BudgetNature::FIXED);
         }
 
-        $newPeriod = DB::transaction(function () use ($user, $period, $data, $startDate, $endDate, $offsetDays, $items) {
+        $newPeriod = DB::transaction(function () use ($user, $period, $data, $customRange, $startDate, $endDate, $offsetDays, $items) {
             $newPeriod = $user->budgetPeriods()->create([
                 'name' => $data['name'] ?? $period->name,
                 'frequency' => $period->frequency,
@@ -247,9 +252,10 @@ class BudgetPeriodController extends Controller
             ]);
 
             foreach ($items as $item) {
-                $dueDate = $period->frequency === BudgetFrequency::MONTHLY
+                // Con un rango elegido, todos los items arrancan en la fecha de inicio.
+                $dueDate = $customRange ? $startDate->copy() : ($period->frequency === BudgetFrequency::MONTHLY
                     ? $item->due_date->copy()->addMonthNoOverflow()
-                    : $item->due_date->copy()->addDays($offsetDays);
+                    : $item->due_date->copy()->addDays($offsetDays));
 
                 $newPeriod->items()->create([
                     'user_id' => $user->id,

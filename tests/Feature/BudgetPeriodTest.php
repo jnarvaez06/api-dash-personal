@@ -149,6 +149,47 @@ test('duplicate creates the next monthly period with unpaid copies of the items'
         ->and(array_column($items, 'is_paid'))->toBe([false, false]);
 });
 
+test('duplicate uses the chosen date range and sets every item to the start date', function () {
+    $user = User::factory()->create();
+    $period = BudgetPeriod::factory()->for($user)->create();
+    BudgetItem::factory()->for($period, 'period')->create(['due_date' => '2026-10-31']);
+    BudgetItem::factory()->for($period, 'period')->variable()->create(['due_date' => '2026-10-10']);
+
+    $response = $this->actingAs($user)->postJson("/api/budget-periods/{$period->id}/duplicate", [
+        'start_date' => '2026-11-05',
+        'end_date' => '2026-12-04',
+    ])
+        ->assertStatus(201)
+        ->assertJsonPath('data.start_date', '2026-11-05')
+        ->assertJsonPath('data.end_date', '2026-12-04')
+        ->assertJsonCount(2, 'data.items');
+
+    expect(array_column($response->json('data.items'), 'due_date'))->toBe(['2026-11-05', '2026-11-05']);
+});
+
+test('duplicate computes the end date from the frequency when only start date is sent', function () {
+    $user = User::factory()->create();
+    $period = BudgetPeriod::factory()->for($user)->biweekly()->create();
+
+    $this->actingAs($user)->postJson("/api/budget-periods/{$period->id}/duplicate", ['start_date' => '2026-11-01'])
+        ->assertStatus(201)
+        ->assertJsonPath('data.start_date', '2026-11-01')
+        ->assertJsonPath('data.end_date', '2026-11-15');
+});
+
+test('duplicate validates the chosen date range', function () {
+    $user = User::factory()->create();
+    $period = BudgetPeriod::factory()->for($user)->create();
+
+    $this->actingAs($user)->postJson("/api/budget-periods/{$period->id}/duplicate", [
+        'start_date' => '2026-11-10',
+        'end_date' => '2026-11-01',
+    ])->assertStatus(422)->assertJsonValidationErrors(['end_date']);
+
+    $this->actingAs($user)->postJson("/api/budget-periods/{$period->id}/duplicate", ['end_date' => '2026-11-30'])
+        ->assertStatus(422)->assertJsonValidationErrors(['start_date']);
+});
+
 test('duplicate can copy only fixed items of a biweekly period', function () {
     $user = User::factory()->create();
     $period = BudgetPeriod::factory()->for($user)->biweekly()->create();
