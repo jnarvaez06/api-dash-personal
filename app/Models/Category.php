@@ -25,6 +25,7 @@ class Category extends Model
         'briefcase', 'home', 'graduation', 'paw', 'gamepad', 'shirt',
         'plane', 'gift', 'repeat', 'piggy-bank', 'trending-up', 'credit-card',
         'phone', 'wifi', 'fuel', 'dumbbell', 'baby', 'coffee', 'wrench', 'tag',
+        'receipt', 'shapes',
     ];
 
     public const COLORS = [
