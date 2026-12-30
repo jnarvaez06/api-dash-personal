@@ -36,6 +36,12 @@ class StoreBudgetItemRequest extends FormRequest
                     ->where('user_id', $this->user()?->id)
                     ->where('is_active', true),
             ],
+            'goal_id' => [
+                'nullable',
+                Rule::exists('goals', 'id')
+                    ->where('user_id', $this->user()?->id)
+                    ->where('is_active', true),
+            ],
             'description' => ['required', 'string', 'max:255'],
             'type' => ['required', Rule::enum(MovementType::class)->only([MovementType::INCOME, MovementType::EXPENSE])],
             'nature' => ['required', Rule::enum(BudgetNature::class)],
@@ -54,6 +60,7 @@ class StoreBudgetItemRequest extends FormRequest
         return [
             'category_id' => ['description' => 'Id de una categoría propia del usuario autenticado.', 'example' => 1],
             'account_id' => ['description' => 'Id de una cuenta activa propia, usada por defecto al registrar el valor real.', 'example' => 1],
+            'goal_id' => ['description' => 'Id de una meta activa propia: al pagar el item se registra un aporte. Solo para type expense; el item queda sin categoría.', 'example' => null],
             'description' => ['description' => 'Descripción del item.', 'example' => 'Arriendo'],
             'type' => ['description' => 'Tipo del item. Valores válidos: income, expense.', 'example' => 'expense'],
             'nature' => [

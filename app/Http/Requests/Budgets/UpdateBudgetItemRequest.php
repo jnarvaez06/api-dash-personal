@@ -25,6 +25,9 @@ class UpdateBudgetItemRequest extends FormRequest
      */
     public function rules(): array
     {
+        // La meta actual sigue siendo válida aunque se haya archivado.
+        $currentGoalId = $this->user()?->budgetItems()->whereKey($this->route('budgetItem'))->value('goal_id');
+
         return [
             'category_id' => [
                 'sometimes', 'nullable',
@@ -35,6 +38,12 @@ class UpdateBudgetItemRequest extends FormRequest
                 Rule::exists('accounts', 'id')
                     ->where('user_id', $this->user()?->id)
                     ->where('is_active', true),
+            ],
+            'goal_id' => [
+                'sometimes', 'nullable',
+                Rule::exists('goals', 'id')
+                    ->where('user_id', $this->user()?->id)
+                    ->where(fn ($query) => $query->where('is_active', true)->orWhere('id', $currentGoalId)),
             ],
             'description' => ['sometimes', 'required', 'string', 'max:255'],
             'type' => ['sometimes', 'required', Rule::enum(MovementType::class)->only([MovementType::INCOME, MovementType::EXPENSE])],
@@ -54,6 +63,7 @@ class UpdateBudgetItemRequest extends FormRequest
         return [
             'category_id' => ['description' => 'Id de una categoría propia del usuario autenticado.', 'example' => 1],
             'account_id' => ['description' => 'Id de una cuenta activa propia, usada por defecto al registrar el valor real.', 'example' => 1],
+            'goal_id' => ['description' => 'Id de una meta activa propia: al pagar el item se registra un aporte. Solo para type expense; el item queda sin categoría.', 'example' => null],
             'description' => ['description' => 'Descripción del item.', 'example' => 'Arriendo'],
             'type' => ['description' => 'Tipo del item. Valores válidos: income, expense.', 'example' => 'expense'],
             'nature' => [

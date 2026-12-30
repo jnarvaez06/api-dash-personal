@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\MovementType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Budgets\PayBudgetItemRequest;
 use App\Http\Requests\Budgets\StoreBudgetItemRequest;
@@ -23,6 +24,7 @@ class BudgetItemController extends Controller
         'budget_period_id' => 1,
         'category_id' => 2,
         'account_id' => 1,
+        'goal_id' => null,
         'description' => 'Arriendo',
         'type' => 'expense',
         'nature' => 'fixed',
@@ -54,7 +56,7 @@ class BudgetItemController extends Controller
     /**
      * Campos del item que se reflejan en su movimiento cuando ya está pagado.
      */
-    private const SYNCED_FIELDS = ['account_id', 'category_id', 'description', 'type'];
+    private const SYNCED_FIELDS = ['account_id', 'category_id', 'goal_id', 'description', 'type'];
 
     #[Endpoint('Create budget item', 'Agrega un item (ingreso o gasto presupuestado) a un periodo. La fecha de pago debe estar dentro del periodo.')]
     #[Response(status: 201, content: [
@@ -76,6 +78,13 @@ class BudgetItemController extends Controller
 
         if ($error = $this->dueDateOutOfPeriod($period, $data['due_date'])) {
             return $error;
+        }
+
+        if (($data['goal_id'] ?? null) !== null) {
+            if ($error = $this->goalRequiresExpense($data['type'])) {
+                return $error;
+            }
+            $data['category_id'] = null;
         }
 
         $item = $period->items()->create($data + ['user_id' => $user->id]);
@@ -116,12 +125,20 @@ class BudgetItemController extends Controller
             ], 422);
         }
 
-        DB::transaction(function () use ($item, $data) {
+        $goalId = array_key_exists('goal_id', $data) ? $data['goal_id'] : $item->goal_id;
+        if ($goalId !== null) {
+            if ($error = $this->goalRequiresExpense($data['type'] ?? $item->type->value)) {
+                return $error;
+            }
+            $data['category_id'] = null;
+        }
+
+        DB::transaction(function () use ($item, $data, $goalId) {
             $item->update($data);
 
             $movementChanges = array_intersect_key($data, array_flip(self::SYNCED_FIELDS));
             if ($item->movement && $movementChanges) {
-                $item->movement->update($movementChanges);
+                $item->movement->update($movementChanges + ['is_transfer' => $goalId !== null]);
             }
         });
 
@@ -170,7 +187,7 @@ class BudgetItemController extends Controller
     public function pay(PayBudgetItemRequest $request, int $budgetItem)
     {
         $user = $request->user();
-        $item = $user->budgetItems()->with('movement')->findOrFail($budgetItem);
+        $item = $user->budgetItems()->with('movement', 'goal')->findOrFail($budgetItem);
         $data = $request->validated();
 
         $accountId = $data['account_id'] ?? $item->account_id;
@@ -179,6 +196,14 @@ class BudgetItemController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'An account is required to pay this budget item.',
+                'data' => null,
+            ], 422);
+        }
+
+        if ($item->goal && ! $item->goal->is_active && ! $item->is_paid) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The goal of this budget item is archived.',
                 'data' => null,
             ], 422);
         }
@@ -195,6 +220,8 @@ class BudgetItemController extends Controller
             $movementData = [
                 'account_id' => $accountId,
                 'category_id' => $item->category_id,
+                'goal_id' => $item->goal_id,
+                'is_transfer' => $item->goal_id !== null,
                 'description' => $data['description'] ?? $item->movement?->description ?? $item->description,
                 'amount' => $data['real_amount'],
                 'date' => $date,
@@ -206,7 +233,6 @@ class BudgetItemController extends Controller
             } else {
                 $user->movements()->create($movementData + [
                     'budget_item_id' => $item->id,
-                    'is_transfer' => false,
                 ]);
             }
         });
@@ -252,6 +278,20 @@ class BudgetItemController extends Controller
             'message' => 'Budget item payment reverted successfully.',
             'data' => new BudgetItemResource($item->fresh('movement')),
         ]);
+    }
+
+    private function goalRequiresExpense(string $type)
+    {
+        if ($type === MovementType::EXPENSE->value) {
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'The given data was invalid.',
+            'data' => null,
+            'errors' => ['goal_id' => ['Only expense items can contribute to a goal.']],
+        ], 422);
     }
 
     private function dueDateOutOfPeriod(BudgetPeriod $period, string $dueDate)

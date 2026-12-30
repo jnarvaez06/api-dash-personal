@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\MovementType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Movements\IndexMovementRequest;
 use App\Http\Requests\Movements\StoreMovementRequest;
 use App\Http\Requests\Movements\SuggestMovementCategoryRequest;
 use App\Http\Requests\Movements\UpdateMovementRequest;
 use App\Http\Resources\MovementResource;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -18,7 +21,7 @@ use Knuckles\Scribe\Attributes\Response;
 #[Group('Movements', 'CRUD de movimientos (ingresos, gastos e inversiones) del usuario autenticado.')]
 class MovementController extends Controller
 {
-    #[Endpoint('List movements', 'Movimientos del usuario autenticado, paginados de a 15, más recientes primero por fecha. Se pueden filtrar por rango de fechas, cuenta y categoría.')]
+    #[Endpoint('List movements', 'Movimientos del usuario autenticado, paginados de a 15, más recientes primero por fecha. Se pueden filtrar por rango de fechas, cuenta, categoría y meta.')]
     #[Response(status: 200, content: [
         'success' => true,
         'message' => 'Movements retrieved successfully.',
@@ -29,6 +32,7 @@ class MovementController extends Controller
                 'category_id' => 1,
                 'transfer_id' => null,
                 'budget_item_id' => null,
+                'goal_id' => null,
                 'description' => 'Compra en el supermercado',
                 'amount' => '150000.00',
                 'date' => '2026-08-20',
@@ -69,6 +73,7 @@ class MovementController extends Controller
             ->when($filters['date_to'] ?? null, fn ($query, $date) => $query->whereDate('date', '<=', $date))
             ->when($filters['account_id'] ?? null, fn ($query, $id) => $query->where('account_id', $id))
             ->when($filters['category_id'] ?? null, fn ($query, $id) => $query->where('category_id', $id))
+            ->when($filters['goal_id'] ?? null, fn ($query, $id) => $query->where('goal_id', $id))
             ->latest('date')
             ->paginate(15)
             ->withQueryString();
@@ -162,7 +167,7 @@ class MovementController extends Controller
         ));
     }
 
-    #[Endpoint('Create movement', 'Crea un nuevo movimiento para el usuario autenticado, asociado a una categoría propia.')]
+    #[Endpoint('Create movement', 'Crea un nuevo movimiento para el usuario autenticado, asociado a una categoría propia. Con goal_id registra un aporte (expense) o retiro (income) de una meta.')]
     #[Response(status: 200, content: [
         'success' => true,
         'message' => 'Movement created successfully.',
@@ -172,6 +177,7 @@ class MovementController extends Controller
             'category_id' => 1,
             'transfer_id' => null,
             'budget_item_id' => null,
+            'goal_id' => null,
             'description' => 'Compra en el supermercado',
             'amount' => '150000.00',
             'date' => '2026-08-20',
@@ -189,7 +195,14 @@ class MovementController extends Controller
     ], description: 'Error de validación (incluye usar una cuenta o categoría que no pertenece al usuario).')]
     public function store(StoreMovementRequest $request)
     {
-        $movement = $request->user()->movements()->create($request->validated());
+        $data = $request->validated();
+        $goalId = $data['goal_id'] ?? null;
+
+        if ($goalId && ($error = $this->withdrawalExceedsGoal($request->user(), $data))) {
+            return $error;
+        }
+
+        $movement = $request->user()->movements()->create($data + ['is_transfer' => $goalId !== null]);
 
         return response()->json([
             'success' => true,
@@ -208,6 +221,7 @@ class MovementController extends Controller
             'category_id' => 1,
             'transfer_id' => null,
             'budget_item_id' => null,
+            'goal_id' => null,
             'description' => 'Compra en el supermercado',
             'amount' => '150000.00',
             'date' => '2026-08-20',
@@ -243,6 +257,7 @@ class MovementController extends Controller
             'category_id' => 1,
             'transfer_id' => null,
             'budget_item_id' => null,
+            'goal_id' => null,
             'description' => 'Compra en el supermercado (actualizada)',
             'amount' => '160000.00',
             'date' => '2026-08-20',
@@ -272,7 +287,7 @@ class MovementController extends Controller
     {
         $movement = $request->user()->movements()->findOrFail($movement);
 
-        if ($movement->is_transfer) {
+        if ($movement->is_transfer && ! $movement->goal_id) {
             return response()->json([
                 'success' => false,
                 'message' => 'Transfer movements cannot be modified directly.',
@@ -288,7 +303,17 @@ class MovementController extends Controller
             ], 409);
         }
 
-        $movement->update($request->validated());
+        $data = $request->validated();
+
+        if ($movement->goal_id) {
+            $next = $data + ['goal_id' => $movement->goal_id, 'type' => $movement->type->value, 'amount' => $movement->amount];
+
+            if ($error = $this->withdrawalExceedsGoal($request->user(), $next, $movement->id)) {
+                return $error;
+            }
+        }
+
+        $movement->update($data);
 
         return response()->json([
             'success' => true,
@@ -317,7 +342,7 @@ class MovementController extends Controller
     {
         $movement = $request->user()->movements()->findOrFail($movement);
 
-        if ($movement->is_transfer) {
+        if ($movement->is_transfer && ! $movement->goal_id) {
             return response()->json([
                 'success' => false,
                 'message' => 'Transfer movements cannot be deleted directly.',
@@ -340,5 +365,28 @@ class MovementController extends Controller
             'message' => 'Movement deleted successfully.',
             'data' => null,
         ]);
+    }
+
+    /**
+     * Un retiro no puede superar el total actual de la meta (sin contar el movimiento que se edita).
+     */
+    private function withdrawalExceedsGoal(User $user, array $data, ?int $exceptMovementId = null): ?JsonResponse
+    {
+        if ($data['type'] !== MovementType::INCOME->value) {
+            return null;
+        }
+
+        $available = $user->goals()->findOrFail($data['goal_id'])->totals($exceptMovementId)['total'];
+
+        if (round((float) $data['amount'], 2) <= $available) {
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'The given data was invalid.',
+            'data' => null,
+            'errors' => ['amount' => ['The withdrawal exceeds the available goal balance.']],
+        ], 422);
     }
 }

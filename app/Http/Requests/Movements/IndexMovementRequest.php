@@ -34,6 +34,10 @@ class IndexMovementRequest extends FormRequest
                 'nullable',
                 Rule::exists('categories', 'id')->where('user_id', $this->user()?->id),
             ],
+            'goal_id' => [
+                'nullable',
+                Rule::exists('goals', 'id')->where('user_id', $this->user()?->id),
+            ],
             'page' => 'nullable|integer|min:1',
         ];
     }
@@ -50,6 +54,7 @@ class IndexMovementRequest extends FormRequest
             'date_to' => ['description' => 'Fecha final inclusiva (YYYY-MM-DD). Debe ser igual o posterior a date_from.', 'example' => '2026-08-31'],
             'account_id' => ['description' => 'Id de una cuenta propia del usuario autenticado.', 'example' => 1],
             'category_id' => ['description' => 'Id de una categoría propia del usuario autenticado.', 'example' => 1],
+            'goal_id' => ['description' => 'Id de una meta propia: devuelve solo sus aportes y retiros.', 'example' => 1],
             'page' => ['description' => 'Número de página.', 'example' => 1],
         ];
     }

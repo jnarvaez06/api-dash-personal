@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'user_id',
     'category_id',
     'account_id',
+    'goal_id',
     'description',
     'type',
     'nature',
@@ -45,6 +46,11 @@ class BudgetItem extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(Account::class);
+    }
+
+    public function goal(): BelongsTo
+    {
+        return $this->belongsTo(Goal::class);
     }
 
     public function movement(): HasOne

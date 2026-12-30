@@ -24,7 +24,18 @@ class UpdateMovementRequest extends FormRequest
      */
     public function rules(): array
     {
+        $currentGoalId = $this->user()?->movements()->whereKey($this->route('movement'))->value('goal_id');
+        $isGoal = $currentGoalId !== null;
+
         return [
+            // Un movimiento normal no se convierte en aporte ni al revés; sí se puede cambiar la meta de un aporte.
+            'goal_id' => $isGoal ? [
+                'sometimes',
+                'required',
+                Rule::exists('goals', 'id')
+                    ->where('user_id', $this->user()?->id)
+                    ->where(fn ($query) => $query->where('is_active', true)->orWhere('id', $currentGoalId)),
+            ] : 'prohibited',
             'account_id' => [
                 'sometimes',
                 'required',
@@ -32,7 +43,7 @@ class UpdateMovementRequest extends FormRequest
                     ->where('user_id', $this->user()?->id)
                     ->where('is_active', true),
             ],
-            'category_id' => [
+            'category_id' => $isGoal ? 'exclude' : [
                 'sometimes',
                 'required',
                 Rule::exists('categories', 'id')->where('user_id', $this->user()?->id),
@@ -47,6 +58,7 @@ class UpdateMovementRequest extends FormRequest
                 'sometimes',
                 'required',
                 'numeric',
+                ...($isGoal ? ['min:0.01', 'max:99999999.99'] : []),
             ],
             'date' => [
                 'sometimes',
@@ -56,7 +68,9 @@ class UpdateMovementRequest extends FormRequest
             'type' => [
                 'sometimes',
                 'required',
-                Rule::enum(MovementType::class),
+                $isGoal
+                    ? Rule::enum(MovementType::class)->only([MovementType::INCOME, MovementType::EXPENSE])
+                    : Rule::enum(MovementType::class),
             ],
         ];
     }
@@ -69,6 +83,7 @@ class UpdateMovementRequest extends FormRequest
     public function bodyParameters(): array
     {
         return [
+            'goal_id' => ['description' => 'Id de una meta propia. Solo para aportes y retiros de metas. Opcional.', 'example' => null],
             'account_id' => ['description' => 'Id de una cuenta activa propia del usuario autenticado. Opcional.', 'example' => 1],
             'category_id' => ['description' => 'Id de una categoría propia del usuario autenticado. Opcional.', 'example' => 1],
             'description' => ['description' => 'Descripción del movimiento. Opcional.', 'example' => 'Compra en el supermercado'],

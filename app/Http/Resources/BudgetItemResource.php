@@ -19,6 +19,7 @@ class BudgetItemResource extends JsonResource
             'budget_period_id' => $this->budget_period_id,
             'category_id' => $this->category_id,
             'account_id' => $this->account_id,
+            'goal_id' => $this->goal_id,
             'description' => $this->description,
             'type' => $this->type,
             'nature' => $this->nature,

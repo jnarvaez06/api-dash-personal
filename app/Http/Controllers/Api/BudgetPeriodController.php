@@ -35,6 +35,7 @@ class BudgetPeriodController extends Controller
         'budget_period_id' => 1,
         'category_id' => 2,
         'account_id' => 1,
+        'goal_id' => null,
         'description' => 'Arriendo',
         'type' => 'expense',
         'nature' => 'fixed',
@@ -52,9 +53,11 @@ class BudgetPeriodController extends Controller
     private const SUMMARY_EXAMPLE = [
         'planned_income' => '4000000.00',
         'planned_expense' => '1200000.00',
+        'planned_goals' => '0.00',
         'planned_balance' => '2800000.00',
         'real_income' => '0.00',
         'real_expense' => '1180000.00',
+        'real_goals' => '0.00',
         'real_balance' => '-1180000.00',
         'paid_count' => 1,
         'pending_count' => 1,
@@ -226,7 +229,7 @@ class BudgetPeriodController extends Controller
     public function duplicate(DuplicateBudgetPeriodRequest $request, int $budgetPeriod)
     {
         $user = $request->user();
-        $period = $user->budgetPeriods()->with('items')->findOrFail($budgetPeriod);
+        $period = $user->budgetPeriods()->with('items.goal')->findOrFail($budgetPeriod);
         $data = $request->validated();
 
         $customRange = isset($data['start_date']);
@@ -261,6 +264,7 @@ class BudgetPeriodController extends Controller
                     'user_id' => $user->id,
                     'category_id' => $item->category_id,
                     'account_id' => $item->account_id,
+                    'goal_id' => $item->goal?->is_active ? $item->goal_id : null,
                     'description' => $item->description,
                     'type' => $item->type,
                     'nature' => $item->nature,

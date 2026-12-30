@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BudgetItemController;
 use App\Http\Controllers\Api\BudgetPeriodController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\GoalController;
 use App\Http\Controllers\Api\MovementController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\TransferController;
@@ -22,6 +23,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('accounts', AccountController::class);
     Route::apiResource('categories', CategoryController::class);
+    Route::apiResource('goals', GoalController::class);
     Route::get('movements/category-suggestion', [MovementController::class, 'suggestCategory']);
     Route::apiResource('movements', MovementController::class);
     Route::post('transfers', [TransferController::class, 'store']);

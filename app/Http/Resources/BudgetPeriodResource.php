@@ -35,7 +35,10 @@ class BudgetPeriodResource extends JsonResource
      */
     private function summary(): array
     {
-        $sum = fn (MovementType $type, string $field) => (float) $this->items
+        // Los aportes a metas se separan de los gastos: el dinero sigue siendo del usuario.
+        [$goalItems, $items] = $this->items->partition(fn ($item) => $item->goal_id !== null);
+
+        $sum = fn (MovementType $type, string $field) => (float) $items
             ->where('type', $type)
             ->sum(fn ($item) => (float) $item->{$field});
 
@@ -43,6 +46,8 @@ class BudgetPeriodResource extends JsonResource
         $plannedExpense = $sum(MovementType::EXPENSE, 'planned_amount');
         $realIncome = $sum(MovementType::INCOME, 'real_amount');
         $realExpense = $sum(MovementType::EXPENSE, 'real_amount');
+        $plannedGoals = (float) $goalItems->sum(fn ($item) => (float) $item->planned_amount);
+        $realGoals = (float) $goalItems->sum(fn ($item) => (float) $item->real_amount);
         $paidCount = $this->items->filter->is_paid->count();
 
         $format = fn (float $value) => number_format($value, 2, '.', '');
@@ -50,10 +55,12 @@ class BudgetPeriodResource extends JsonResource
         return [
             'planned_income' => $format($plannedIncome),
             'planned_expense' => $format($plannedExpense),
-            'planned_balance' => $format($plannedIncome - $plannedExpense),
+            'planned_goals' => $format($plannedGoals),
+            'planned_balance' => $format($plannedIncome - $plannedExpense - $plannedGoals),
             'real_income' => $format($realIncome),
             'real_expense' => $format($realExpense),
-            'real_balance' => $format($realIncome - $realExpense),
+            'real_goals' => $format($realGoals),
+            'real_balance' => $format($realIncome - $realExpense - $realGoals),
             'paid_count' => $paidCount,
             'pending_count' => $this->items->count() - $paidCount,
         ];

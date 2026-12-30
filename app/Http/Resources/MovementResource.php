@@ -20,6 +20,7 @@ class MovementResource extends JsonResource
             'category_id' => $this->category_id,
             'transfer_id' => $this->transfer_id,
             'budget_item_id' => $this->budget_item_id,
+            'goal_id' => $this->goal_id,
             'description' => $this->description,
             'amount' => $this->amount,
             'date' => $this->date,

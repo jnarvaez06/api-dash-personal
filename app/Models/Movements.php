@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'transfer_id',
     'is_transfer',
     'budget_item_id',
+    'goal_id',
 ])]
 class Movements extends Model
 {
@@ -39,6 +40,11 @@ class Movements extends Model
     public function budgetItem(): BelongsTo
     {
         return $this->belongsTo(BudgetItem::class);
+    }
+
+    public function goal(): BelongsTo
+    {
+        return $this->belongsTo(Goal::class);
     }
 
     protected function casts(): array

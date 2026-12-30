@@ -12,7 +12,7 @@ use Knuckles\Scribe\Attributes\Response;
 #[Group('Reports', 'Reportes financieros del usuario autenticado.')]
 class ReportController extends Controller
 {
-    #[Endpoint('Balance report', 'Balance por cada cuenta activa y balance general: initial_balance + income - expense - investment.')]
+    #[Endpoint('Balance report', 'Balance por cada cuenta activa y balance general: initial_balance + income - expense - investment. Las metas activas se informan aparte en `goals`, con su rendimiento estimado; no suman al balance general.')]
     #[Response(status: 200, content: [
         'success' => true,
         'message' => 'Balance report retrieved successfully.',
@@ -33,6 +33,11 @@ class ReportController extends Controller
                 'expense' => '200000.00',
                 'investment' => '0.00',
                 'balance' => '1800000.00',
+            ],
+            'goals' => [
+                'saved' => '4000000.00',
+                'estimated_yield' => '120000.00',
+                'total' => '4120000.00',
             ],
         ],
     ])]
@@ -74,12 +79,22 @@ class ReportController extends Controller
 
         $general = array_map(fn ($value) => number_format($value, 2, '.', ''), $general);
 
+        $goals = ['saved' => 0, 'estimated_yield' => 0, 'total' => 0];
+
+        foreach ($request->user()->goals()->where('is_active', true)->with('movements')->get() as $goal) {
+            $totals = $goal->totals();
+            foreach (array_keys($goals) as $key) {
+                $goals[$key] += $totals[$key];
+            }
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Balance report retrieved successfully.',
             'data' => [
                 'accounts' => $data,
                 'general' => $general,
+                'goals' => array_map(fn ($value) => number_format($value, 2, '.', ''), $goals),
             ],
         ]);
     }
